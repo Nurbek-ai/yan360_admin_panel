@@ -1,0 +1,203 @@
+function renderDocCard(title, docObj) {
+      if (!docObj  !docObj.url) {
+        return `
+          <div class="doc-card">
+            <div class="doc-missing">Yuklanmagan</div>
+            <div class="doc-footer"><span>${escapeHtml(title)}</span></div>
+          </div>
+        `;
+      }
+      if (docObj.isPdf) {
+        return `
+          <div class="doc-card">
+            <div class="doc-missing" style="flex-direction:column;gap:8px;">
+              <strong style="color:#0a1931;">PDF Hujjat</strong>
+              <a href="${escapeHtml(docObj.url)}" target="_blank" rel="noopener" class="btn btn-ghost" style="padding:6px 10px;font-size:12px;text-decoration:none;">PDF ni ochish</a>
+            </div>
+            <div class="doc-footer">
+              <span>${escapeHtml(title)}</span>
+              <a href="${escapeHtml(docObj.url)}" target="_blank" rel="noopener">Ochish ↗️</a>
+            </div>
+          </div>
+        `;
+      }
+      return `
+        <div class="doc-card">
+          <div class="doc-preview" data-zoom="${escapeHtml(docObj.url)}">
+            <img src="${escapeHtml(docObj.url)}" alt="${escapeHtml(title)}" loading="lazy" />
+          </div>
+          <div class="doc-footer">
+            <span>${escapeHtml(title)}</span>
+            <a href="${escapeHtml(docObj.url)}" target="_blank" rel="noopener">To‘liq ↗️</a>
+          </div>
+        </div>
+      `;
+    }
+
+    function openDrawer(adv) {
+      selectedAdvocateId = adv.advocate_id;
+      const st = statusMeta(adv.verification_status);
+      $("drawerName").textContent = adv.full_name;
+      $("drawerStatusWrap").innerHTML = `
+        <span class="pill ${st.cls}">${st.label}</span>
+        ${adv.is_auth_banned ? '<span class="pill blocked" style="margin-left:6px;">Auth bloklangan</span>' : ""}
+      `;
+
+      $("drawerBody").innerHTML = `
+        <div>
+          <div class="section-title">Asosiy ma’lumotlar</div>
+          <div class="info-grid">
+            <div class="info-item">
+              <div class="k">Telefon raqam</div>
+              <div class="v mono">${escapeHtml(adv.phone  "—")}
+                ${adv.phone ? <button class="copy-mini" data-copy="${escapeHtml(adv.phone)}">Nusxa</button> : ""}
+              </div>
+            </div>
+            <div class="info-item">
+              <div class="k">STIR (INN)</div>
+              <div class="v mono">${escapeHtml(adv.stir_number  "—")}
+                ${adv.stir_number ? `<button class="copy-mini" data-copy="${escapeHtml(adv.stir_number)}">Nusxa</button>` : ""}
+              </div>
+            </div>
+            <div class="info-item">
+              <div class="k">Hudud / Yo‘nalish</div>
+              <div class="v">${escapeHtml([adv.region, adv.specialization].filter(Boolean).join(" • ")  "—")}</div>
+            </div>
+            <div class="info-item">
+              <div class="k">Tajriba / Litsenziya №</div>
+              <div class="v">${adv.experience_years ? adv.experience_years + " yil" : "—"} ${adv.license_number ? "• " + escapeHtml(adv.license_number) : ""}</div>
+            </div>
+            <div class="info-item" style="grid-column: 1 / -1;">
+              <div class="k">Advokat UUID</div>
+              <div class="v mono">${escapeHtml(adv.advocate_id)}
+                <button class="copy-mini" data-copy="${escapeHtml(adv.advocate_id)}">Nusxa</button>
+              </div>
+            </div>
+            ${adv.bio ? `
+              <div class="info-item" style="grid-column: 1 / -1;">
+                <div class="k">Bio</div>
+                <div class="v" style="font-weight:500;">${escapeHtml(adv.bio)}</div>
+              </div>` : ""}
+          </div>
+        </div>
+
+        <div>
+          <div class="section-title">Yuklangan rasmiy hujjatlar (10 daqiqalik maxfiy havola)</div>
+          <div class="docs-grid">
+            ${renderDocCard("1. Litsenziya", adv.docs?.license)}
+            ${renderDocCard("2. Guvohnoma (oldi)", adv.docs?.guvohnoma_front)}
+            ${renderDocCard("3. Guvohnoma (orqa)", adv.docs?.guvohnoma_back)}
+          </div>
+        </div>
+      `;
+
+      $("drawerBody").querySelectorAll("[data-copy]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          navigator.clipboard.writeText(btn.dataset.copy);
+          showToast("Nusxalandi: " + btn.dataset.copy);
+        });
+      });
+
+      $("drawerBody").querySelectorAll("[data-zoom]").forEach((box) => {
+        box.addEventListener("click", () => {
+          $("lightboxImg").src = box.dataset.zoom;
+          $("lightbox").classList.add("open");
+        });
+      });
+
+      const isBlocked = (adv.verification_status  "").toLowerCase() === "blocked"  adv.is_auth_banned;
+      const isVerified = ["verified", "approved"].includes((adv.verification_status || "").toLowerCase());
+
+      $("drawerFooter").innerHTML = `
+        ${isBlocked
+          ? <button class="btn btn-unblock" data-decision="unblock">Blokdan chiqarish</button>
+          : <button class="btn btn-block" data-decision="block">Bloklash</button>}
+        <button class="btn btn-reject" data-decision="reject">Rad etish</button>
+        ${!isVerified
+          ? <button class="btn btn-verify" data-decision="verify">✓ Tasdiqlash (Advokatxonaga chiqarish)</button>
+          : ""}
+      `;
+
+      $("drawerFooter").querySelectorAll("[data-decision]").forEach((btn) => {
+        btn.addEventListener("click", () => handleDecision(adv, btn.dataset.decision));
+      });
+
+      $("drawerBackdrop").classList.add("open");
+    }
+
+    async function handleDecision(adv, decision) {
+      const labels = {
+        verify: "${adv.full_name}" ni tasdiqlab Advokatxonaga chiqarasizmi?,
+        reject: "${adv.full_name}" arizasini rad etasizmi?,
+        block: "${adv.full_name}" ni BLOKLAYSIZMI? (Ilovaga kirishi ham to‘xtatiladi),
+        unblock: "${adv.full_name}" ni blokdan chiqarasizmi?,
+      };
+      if (!confirm(labels[decision])) return;
+
+      try {
+        await callAdminApi({
+          action: "update_status",
+          advocate_id: adv.advocate_id,
+          decision,
+        });
+        const doneText = {
+          verify: "Advokat tasdiqlandi!",
+          reject: "Advokat rad etildi.",
+          block: "Advokat bloklandi.",
+          unblock: "Advokat blokdan chiqarildi.",
+        };
+        showToast(doneText[decision]);
+        await loadAdvocates();
+      } catch (err) {
+        alert("Xatolik: " + err.message);
+      }
+    }
+
+    // Event wiring
+    $("togglePw").addEventListener("click", () => {
+      const inp = $("adminPassword");
+      const show = inp.type === "password";
+      inp.type = show ? "text" : "password";
+      $("togglePw").textContent = show ? "Yashirish" : "Ko‘rsatish";
+    });
+
+    $("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      $("loginError").style.display = "none";
+      $("loginBtn").disabled = true;
+      $("loginBtn").textContent = "Tekshirilmoqda...";
+      try {
+        const res = await callAdminApi({
+          action: "login",
+          password: $("adminPassword").value,
+        });
+        sessionStorage.setItem(TOKEN_KEY, res.token);
+        $("adminPassword").value = "";
+        showPortal();
+      } catch (err) {
+        $("loginError").textContent = err.message;
+        $("loginError").style.display = "block";
+      } finally {
+        $("loginBtn").disabled = false;
+        $("loginBtn").textContent = "Portalga kirish";
+      }
+    });
+
+    $("refreshBtn").addEventListener("click", loadAdvocates);
+    $("logoutBtn").addEventListener("click", () => {
+      sessionStorage.removeItem(TOKEN_KEY);
+      selectedAdvocateId = null;
+      $("drawerBackdrop").classList.remove("open");
+      showLogin();
+    });
+
+    $("searchInput").addEventListener("input", renderTable);
+
+    $("kpiGrid").querySelectorAll(".kpi-card").forEach((card) => {
+      card.addEventListener("click", () => {
+        $("kpiGrid").querySelectorAll(".kpi-card").forEach((c) => c.classList.remove("active"));
+        card.classList.add("active");
+        activeFilter = card.dataset.filter;
+        renderTable();
+      });
+    });
